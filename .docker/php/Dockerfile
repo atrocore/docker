@@ -1,4 +1,4 @@
-FROM php:8.4-apache-bookworm AS base
+FROM php:8.4-apache-trixie AS base
 LABEL maintainer="AtroCore GmbH <support@atrocore.com>"
 
 ARG SKELETON_VARIANT
@@ -11,34 +11,23 @@ ARG TESTING_DB
 ARG DB_USER
 ARG DB_PASSWORD
 
-RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"  \
-    && printf "memory_limit = -1\nmax_execution_time = 0\nmax_input_time = -1\npost_max_size = 0\nupload_max_filesize = 0\n" >> "$PHP_INI_DIR/php.ini" \
-    && apt-get update && apt-get install -y \
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
+
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends \
         git \
         cron \
         postgresql-client \
         zip unzip \
-        build-essential \
         locales \
-        libcurl4 \
-        libcurl4-openssl-dev \
-        libsodium-dev \
-		libfreetype-dev \
-		libjpeg62-turbo-dev \
-		libpng-dev \
-        libpq-dev \
-        libavif-dev \
-        libattr1-dev \
-        libonig-dev \
-        libzip-dev \
-        zlib1g-dev \
-        libmagickwand-dev \
-        libldap2-dev \
         libldap-common \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-avif \
-    && docker-php-ext-install -j$(nproc) mbstring curl gd xml zip pdo_pgsql exif ftp ldap sockets \
-    && pecl install xattr imagick \
-    && docker-php-ext-enable xattr imagick \
+    && install-php-extensions gd zip pdo_pgsql exif ftp ldap sockets xattr imagick \
+    && rm /usr/local/bin/install-php-extensions \
+    && rm -rf /var/lib/apt/lists/* /tmp/* \
+    && mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && printf "memory_limit = -1\nmax_execution_time = 0\nmax_input_time = -1\npost_max_size = 0\nupload_max_filesize = 0\nexpose_php = Off\n" >> "$PHP_INI_DIR/php.ini" \
+    && sed -ri -e 's/^ServerTokens .*/ServerTokens Prod/' -e 's/^ServerSignature .*/ServerSignature Off/' /etc/apache2/conf-available/security.conf \
     && a2enmod rewrite && a2dissite 000-default
 
 WORKDIR /var/www
